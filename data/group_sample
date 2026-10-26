@@ -1,0 +1,10 @@
+root:x:0:
+adm:x:4:syslog,noa
+sudo:x:27:noa,dana
+audio:x:29:dana
+video:x:44:noa,danny
+plugdev:x:46:noa,dana,amit
+docker:x:999:dana,amit
+noa:x:1000:
+dana:x:1001:
+lab-team:x:2000:danny,noa,lab

@@ -1,0 +1,16 @@
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+bin:x:2:2:bin:/bin:/usr/sbin/nologin
+sys:x:3:3:sys:/dev:/usr/sbin/nologin
+sync:x:4:65534:sync:/bin:/bin/sync
+www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+sshd:x:105:65534::/run/sshd:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+systemd-network:x:998:998:systemd Network Management:/:/usr/sbin/nologin
+postgres:x:999:999:PostgreSQL administrator:/var/lib/postgresql:/bin/bash
+noa:x:1000:1000:Noa Levi,,,:/home/noa:/bin/bash
+backup_bot:x:1002:1002:Backup Bot:/srv/backup:/bin/false
+amit:x:10000:10000:Amit Cohen,,,:/home/amit:/usr/bin/zsh
+dana:x:1001:1001:Dana Mizrahi,,,:/home/dana:/bin/bash
+guest:x:1003:1003:Guest:/home/guest:/sbin/nologin
+lab:x:1500:1500:Lab Account:/home/lab:/bin/sh
