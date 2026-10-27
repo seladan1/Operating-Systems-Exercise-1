@@ -10,31 +10,11 @@
 #             1 = usage error / unreadable file
 # =============================================================================
 
-# =============================================================================
-# TODO: Implement this script according to Part2.md (Section 2.3: Behavior).
-#
-#   1. Set defaults: the passwd file is /etc/passwd, no shell filter.
-#   2. Parse options with getopts:
-#        -f <file>   read this file instead of /etc/passwd
-#        -s <shell>  show only users whose shell is exactly <shell>
-#      Unknown option or missing value → usage message on stderr, exit 1.
-#      Then shift the options away: shift $((OPTIND - 1))
-#   3. Any argument left after the options → usage message on stderr, exit 1.
-#   4. If the file does not exist or is not readable → error on stderr, exit 1.
-#   5. Keep only the real users:
-#        - UID (3rd field) >= 1000
-#        - shell (7th field) does NOT end with /nologin or /false
-#        - if -s was given: shell is exactly the requested shell
-#   6. Sort them NUMERICALLY by UID (careful: sort -t: -k3,3n, not just -k3).
-#   7. Print the header and one row per user using EXACTLY:
-#        printf '%-16s%-8s%-24s%s\n' "$user" "$uid" "$home" "$shell"
-#   8. Print the summary line:  Total: N users
-# =============================================================================
-
+# ── 1. Set defaults ──────────────────────────────────────────────────────────
 PASSWD_FILE="/etc/passwd"        # default value, can be overridden with -f
 SHELL_FILTER=""                  # default value, can be overridden with -s
 
-# ── 1. Parse options ──────────────────────────────────────────────────────────
+# ── 2. Parse options ──────────────────────────────────────────────────────────
 while getopts "f:s:" opt; do
     case "$opt" in
         f) PASSWD_FILE="$OPTARG" ;;
@@ -45,27 +25,61 @@ while getopts "f:s:" opt; do
 done
 shift $((OPTIND - 1))
 
-# ── 2. Validate positional arguments ──────────────────────────────────────────
+# ── 3. Validate positional arguments ──────────────────────────────────────────
 if [ $# -ne 0 ]; then
     echo "Usage: $0 [-f passwd_file] [-s shell]" >&2
     exit 1
 fi
 
-# ── 3. Validate the input file ────────────────────────────────────────────────
+# ── 4. Validate the input file ────────────────────────────────────────────────
 if [ ! -f "$PASSWD_FILE" ] || [ ! -r "$PASSWD_FILE" ]; then
     echo "Error: cannot read file '$PASSWD_FILE'" >&2
     exit 1
 fi
 
-# ── 4. Filter the users by UID and shell ───────────────────────────────────────
+# ── 5. Filter the users by UID and shell ───────────────────────────────────────
+TMP_FILTERED="$(mktemp)"
+TMP_SORTED="$(mktemp)"
+trap 'rm -f "$TMP_FILTERED" "$TMP_SORTED"' EXIT
 
+while IFS=: read -r username password uid gid info home shell; do
+    # Filter by UID
+    if [ "$uid" -lt 1000 ]; then
+        continue
+    fi
 
-# ── 5. Sort the users by UID, ascending ───────────────────────────────────────
+    # Filter by shell's ending
+    case "$shell" in
+        */nologin|*/false)
+            continue
+            ;;
+    esac
 
+    # Filter by shell exactly, if -s was given
+    if [ -n "$SHELL_FILTER" ] && [ "$shell" != "$SHELL_FILTER" ]; then
+        continue
+    fi
 
-# ── 6. Print the table of users ───────────────────────────────────────────────
+    # Add the user to the temporary file
+    echo "$username:$uid:$home:$shell" >> "$TMP_FILTERED"
+done < "$PASSWD_FILE"
+
+# ── 6. Sort the users by UID, ascending ───────────────────────────────────────
+sort -t: -k2,2n "$TMP_FILTERED" > "$TMP_SORTED"
+
+# ── 7. Print the table of users ───────────────────────────────────────────────
+user="USERNAME"
+uid="UID"
+home="HOME"
+shell="SHELL"
 printf '%-16s%-8s%-24s%s\n' "$user" "$uid" "$home" "$shell"
 count=0
-while IFS=: read -r user uid home shell; do
 
-# ── 7. Print the summary line and exit ────────────────────────────────────────
+while IFS=: read -r username uid home shell; do
+    printf '%-16s%-8s%-24s%s\n' "$username" "$uid" "$home" "$shell"
+    count=$((count + 1))
+done < "$TMP_SORTED"
+
+# ── 8. Print the summary line and exit ────────────────────────────────────────
+echo "Total: $count users"
+exit 0
