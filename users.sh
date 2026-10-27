@@ -30,3 +30,42 @@
 #        printf '%-16s%-8s%-24s%s\n' "$user" "$uid" "$home" "$shell"
 #   8. Print the summary line:  Total: N users
 # =============================================================================
+
+PASSWD_FILE="/etc/passwd"        # default value, can be overridden with -f
+SHELL_FILTER=""                  # default value, can be overridden with -s
+
+# ── 1. Parse options ──────────────────────────────────────────────────────────
+while getopts "f:s:" opt; do
+    case "$opt" in
+        f) PASSWD_FILE="$OPTARG" ;;
+        s) SHELL_FILTER="$OPTARG" ;;
+        *) echo "Usage: $0 [-f passwd_file] [-s shell]" >&2
+           exit 1 ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+# ── 2. Validate positional arguments ──────────────────────────────────────────
+if [ $# -ne 0 ]; then
+    echo "Usage: $0 [-f passwd_file] [-s shell]" >&2
+    exit 1
+fi
+
+# ── 3. Validate the input file ────────────────────────────────────────────────
+if [ ! -f "$PASSWD_FILE" ] || [ ! -r "$PASSWD_FILE" ]; then
+    echo "Error: cannot read file '$PASSWD_FILE'" >&2
+    exit 1
+fi
+
+# ── 4. Filter the users by UID and shell ───────────────────────────────────────
+
+
+# ── 5. Sort the users by UID, ascending ───────────────────────────────────────
+
+
+# ── 6. Print the table of users ───────────────────────────────────────────────
+printf '%-16s%-8s%-24s%s\n' "$user" "$uid" "$home" "$shell"
+count=0
+while IFS=: read -r user uid home shell; do
+
+# ── 7. Print the summary line and exit ────────────────────────────────────────
