@@ -10,38 +10,136 @@
 #             1 = usage error / unreadable file / invalid threshold
 # =============================================================================
 
-# =============================================================================
-# TODO: Implement this script according to Part1.md (Section 1.3: Behavior).
-#
-#   1. Parse options with getopts. The only option is -o <out_file>.
-#      Unknown option → usage message on stderr, exit 1.
-#      Then shift the options away: shift $((OPTIND - 1))
-#   2. Validate positional arguments: 1 or 2 are allowed.
-#        $1 — the CSV file
-#        $2 — pass threshold (optional, default 56 — use ${2:-56})
-#      Wrong number → usage message on stderr, exit 1.
-#   3. If the file does not exist or is not readable → error on stderr, exit 1.
-#   4. If the threshold is not an integer between 0 and 100 → error on stderr,
-#      exit 1.
-#   5. Skip the header line (tail -n +2) and read the rest line by line with
-#        while IFS=, read -r id name hw1 hw2 hw3 hw4 exam
-#      Skip empty lines. Treat an empty homework field as 0 (${hw1:-0}).
-#   6. For each student compute:
-#        final = round( 0.4 × (hw1+hw2+hw3+hw4)/4  +  0.6 × exam )
-#      using INTEGER arithmetic only (see "Integer arithmetic" in the README).
-#      status = PASS if final >= threshold, otherwise FAIL.
-#   7. If there are no students → print "No students found." and exit 0.
-#   8. Sort by final grade (descending); equal grades by id (ascending).
-#   9. Output the results:
-#        Mode A (no -o): the table header and one row per student, EXACTLY:
-#          printf '%-8s%-22s%-7s%s\n' "$id" "$name" "$final" "$status"
-#        Mode B (-o out_file): write out_file as CSV (header id,name,final,status
-#          + sorted rows), and print "Results written to <out_file>" instead of
-#          the table.
-#  10. Print an empty line and then the statistics block:
-#        Students:  N
-#        Average:   X.X
-#        Highest:   N
-#        Lowest:    N
-#        Pass rate: X.X% (P/N)
-# =============================================================================
+OUT_FILE=""             # default output file
+
+# ── 1. Parse options ──────────────────────────────────────────────────────────
+while getopts "o:" opt; do
+    case "$opt" in
+        o) OUT_FILE="$OPTARG" ;;
+        *) echo "Usage: $0 [-o out_file] <file.csv> [pass_threshold]" >&2
+           exit 1 ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+# ── 2. Validate positional arguments ──────────────────────────────────────────
+if [ $# -ne 1 ] && [ $# -ne 2 ]; then
+    echo "Usage: $0 [-o out_file] <file.csv> [pass_threshold]" >&2
+    exit 1
+fi
+CSV_FILE="$1"
+THRESHOLD="${2:-56}"
+
+# ── 3. Validate the input file ────────────────────────────────────────────────
+if [ ! -f "$CSV_FILE" ] || [ ! -r "$CSV_FILE" ]; then
+    echo "Error: cannot read file '$CSV_FILE'" >&2
+    exit 1
+fi
+
+# ── 4. Validate the threshold ────────────────────────────────────────────────
+if ! [[ "$THRESHOLD" =~ ^[0-9]+$ ]] || [ "$THRESHOLD" -gt 100 ]; then
+    echo "Error: invalid threshold '$THRESHOLD'" >&2
+    exit 1
+fi
+
+# ── 5. Skip the header line and read the rest line by line ─────────────────────
+TMP_CSV=$(mktemp)
+TMP_PROCESSED=$(mktemp)
+TMP_SORTED=$(mktemp)
+trap 'rm -f "$TMP_CSV" "$TMP_PROCESSED" "$TMP_SORTED"' EXIT
+
+student_count=0
+pass_count=0
+sum_final=0
+highest_final=-1
+lowest_final=101
+
+tail -n +2 "$CSV_FILE" > "$TMP_CSV"
+while IFS=, read -r id name hw1 hw2 hw3 hw4 exam; do
+    # Skip empty lines
+    if [ -z "$id" ]; then
+        continue
+    fi
+
+    student_count=$(( student_count + 1 ))
+
+    hw1=${hw1:-0}
+    hw2=${hw2:-0}
+    hw3=${hw3:-0}
+    hw4=${hw4:-0}
+
+# ── 6. Calculate final grade and status ────────────────────────────────────────────────
+    hw_sum=$(( hw1 + hw2 + hw3 + hw4 ))
+    a=$(( hw_sum + 6*exam ))
+    b=10
+    final=$(( (2*a + b) / (2*b) ))
+    
+    if [ "$final" -ge "$THRESHOLD" ]; then
+        status="PASS"
+        pass_count=$(( pass_count + 1 ))
+    else
+        status="FAIL"
+    fi
+
+    sum_final=$(( sum_final + final ))
+    if [ "$final" -gt "$highest_final" ]; then
+        highest_final=$final
+    fi
+    if [ "$final" -lt "$lowest_final" ]; then
+        lowest_final=$final
+    fi
+
+    echo "$id,$name,$final,$status" >> "$TMP_PROCESSED"
+
+done < "$TMP_CSV"
+
+# ── 7. If no students found ───────────────────────────────────────────────────
+if [ "$student_count" -eq 0 ]; then
+    echo "No students found."
+    exit 0
+fi
+
+# ── 8. Sort by final grade (descending); equal grades by id (ascending) ──────────
+sort -t, -k3,3nr -k1,1n "$TMP_PROCESSED" > "$TMP_SORTED"
+
+# ── 9. Output the results ────────────────────────────────────────────────────────
+if [ -z "$OUT_FILE" ]; then
+    # Mode A: Print to screen
+    id="ID"
+    name="NAME"
+    final="FINAL"
+    status="STATUS"
+    printf '%-8s%-22s%-7s%s\n' "$id" "$name" "$final" "$status"
+
+    while IFS=, read -r id name final status; do
+        printf '%-8s%-22s%-7s%s\n' "$id" "$name" "$final" "$status"
+    done < "$TMP_SORTED"
+
+else
+    # Mode B: Write to CSV file
+    echo "id,name,final,status" > "$OUT_FILE"
+    cat "$TMP_SORTED" >> "$OUT_FILE"
+    echo "Results written to $OUT_FILE"
+fi
+
+# ── 10. Print the statistics block ──────────────────────────────────────────────────
+a1=$sum_final
+a2=$pass_count
+b=$student_count
+
+# Calculate average value
+avg_tenths=$(( (20*a1 + b) / (2*b) ))
+avg_int=$(( avg_tenths / 10 ))
+avg_remainder=$(( avg_tenths % 10 ))
+
+# Calculate pass rate value
+rate_tenths=$(( (20*a2*100 + b) / (2*b) ))
+rate_int=$(( rate_tenths / 10 ))
+rate_remainder=$(( rate_tenths % 10 ))
+
+echo ""
+echo "Students:  $student_count"
+printf 'Average:   %d.%d\n' "$avg_int" "$avg_remainder"
+echo "Highest:   $highest_final"
+echo "Lowest:    $lowest_final"
+printf 'Pass rate: %d.%d%% (%d/%d)\n' "$rate_int" "$rate_remainder" "$pass_count" "$student_count"
