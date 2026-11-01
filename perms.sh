@@ -173,6 +173,106 @@ symbolic_to_octal() {
     echo "$final_oct"
 }
 
+# ── 1. Parse arguments ───────────────────────────────────────────────────
+case "$1" in
+    "-u")
+        # Mode B: umask
+        if [ $# -ne 2 ]; then
+            echo "Usage: $0 <mode> | -u <umask> | -l <listing_file>" >&2
+            exit 1
+        fi
+
+        umask="$2"
+        mode_flag="B"
+        ;;
+    "-l")
+        # Mode C: listing file
+        if [ $# -ne 2 ]; then
+            echo "Usage: $0 <mode> | -u <umask> | -l <listing_file>" >&2
+            exit 1
+        fi
+
+        listing_file="$2"
+        mode_flag="C"
+        ;;
+    *)
+        # Mode A: convert mode
+        if [ $# -ne 1 ]; then
+            echo "Usage: $0 <mode> | -u <umask> | -l <listing_file>" >&2
+            exit 1
+        fi
+
+        mode_val="$1"
+        mode_flag="A"
+        ;;
+esac
+
+# ── 2. Mode A: convert mode ───────────────────────────────────────────────────
+if [ "$mode_flag" = "A" ]; then
+
+    # Check if input is octal (3 or 4 digits from 0-7)
+    if [[ "$mode_val" =~ ^[0-7]{3,4}$ ]]; then
+        symbolic=$(octal_to_symbolic "$mode_val")
+        # Normalize the output to 3 digits for octal
+        octal=$(symbolic_to_octal "$symbolic")
+    
+    # Check if input is symbolic (9 characters from rwxstST- with allowed combinations)
+    elif [[ "$mode_val" =~ ^[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]$ ]]; then
+        symbolic="$mode_val"
+        octal=$(symbolic_to_octal "$mode_val")
+        
+    # Invalid mode
+    else
+        echo "Error: Invalid mode '$mode_val'" >&2
+        exit 1
+    fi
+
+    # Print the results
+    printf 'Octal:    %s\n' "$octal"
+    printf 'Symbolic: %s\n' "$symbolic"
+fi
+
+# ── 3. Mode B: umask ───────────────────────────────────────────────────
+if [ "$mode_flag" = "B" ]; then
+
+    # Validate umask value
+    if ! [[ "$umask" =~ ^[0-7]{3}$ ]]; then
+        echo "Error: Invalid umask '$umask'" >&2
+        exit 1
+    fi
+
+    dir_oct=""
+    file_oct=""
+
+    # Process each digit of the umask
+    for i in 1 2 3; do
+        # Extract the specific digit
+        d=$(echo "$umask" | cut -c$i)
+
+        # Directory digit: Simple subtraction from 7
+        dir_d=$((7 - d))
+
+        # File digit: Same as directory, but clear the execute bit (make it even)
+        file_d=$dir_d
+        if [ $(( dir_d % 2 )) -eq 1 ]; then
+            file_d=$(( file_d - 1 ))
+        fi
+
+        # Append digits to build the full 3-digit octal strings
+        dir_oct="${dir_oct}${dir_d}"
+        file_oct="${file_oct}${file_d}"
+    done
+
+    # Get the symbolic versions
+    dir_sym=$(octal_to_symbolic "$dir_oct")
+    file_sym=$(octal_to_symbolic "$file_oct")
+
+    # Print the results
+    printf 'umask:     %s\n' "$umask"
+    printf 'New file:  %s %s\n' "$file_oct" "$file_sym"
+    printf 'New dir:   %s %s\n' "$dir_oct" "$dir_sym"
+
+fi
 
 # =============================================================================
 # TODO: Implement this script according to Part3.md (Section 3.5: Behavior).
