@@ -143,3 +143,5 @@ printf 'Average:   %d.%d\n' "$avg_int" "$avg_remainder"
 echo "Highest:   $highest_final"
 echo "Lowest:    $lowest_final"
 printf 'Pass rate: %d.%d%% (%d/%d)\n' "$rate_int" "$rate_remainder" "$pass_count" "$student_count"
+
+exit 0

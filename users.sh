@@ -82,4 +82,5 @@ done < "$TMP_SORTED"
 
 # ── 8. Print the summary line and exit ────────────────────────────────────────
 echo "Total: $count users"
+
 exit 0
