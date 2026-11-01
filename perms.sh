@@ -274,36 +274,77 @@ if [ "$mode_flag" = "B" ]; then
 
 fi
 
-# =============================================================================
-# TODO: Implement this script according to Part3.md (Section 3.5: Behavior).
-#
-#   0. Write your conversion functions first (and test each one on its own):
-#        - one octal digit  → rwx triplet     e.g. 5   → r-x
-#        - one rwx triplet  → octal digit     e.g. r-x → 5
-#        - octal mode       → symbolic        e.g. 4755 → rwsr-xr-x
-#        - symbolic mode    → octal           e.g. rwsr-xr-x → 4755
-#      A function returns a string with echo; catch it with $( ).
-#   1. Look at $1 with case (NOT getopts: a mode like --------- starts with -):
-#        -u   → mode B, exactly 2 arguments
-#        -l   → mode C, exactly 2 arguments
-#        *    → mode A, exactly 1 argument
-#      Wrong number of arguments → usage message on stderr, exit 1.
-#   2. Mode A: octal → convert to symbolic; symbolic → convert to octal;
-#      neither → error on stderr, exit 1. Print EXACTLY:
-#        printf 'Octal:    %s\n' "$octal"
-#        printf 'Symbolic: %s\n' "$symbolic"
-#      (3 octal digits without special bits, 4 digits with them.)
-#   3. Mode B: the umask must be exactly 3 digits 0-7. Work bit by bit:
-#      a bit stays if it is in 666 (file) / 777 (dir) and NOT in the umask.
-#      Print EXACTLY:
-#        printf 'umask:     %s\n' "$umask"
-#        printf 'New file:  %s %s\n' "$file_octal" "$file_symbolic"
-#        printf 'New dir:   %s %s\n' "$dir_octal" "$dir_symbolic"
-#   4. Mode C: the file must exist and be readable. Print the header and one
-#      row per flagged entry with EXACTLY:
-#        printf '%-6s%-24s%s\n' "$octal" "$name" "$warnings"
-#      Read with: while read -r perms links owner group size month day when name
-#      Skip the "total" line and symbolic links (type l).
-#      Warnings, in this order: SETUID,SETGID,WORLD-WRITABLE
-#      Finish with:  Flagged: N of M entries
-# =============================================================================
+# ── 4. Mode C: listing file ───────────────────────────────────────────────────
+if [ "$mode_flag" = "C" ]; then
+
+    # Check if the file exists and is readable
+    if [ ! -f "$listing_file" ] || [ ! -r "$listing_file" ]; then
+        echo "Error: cannot read file '$listing_file'" >&2
+        exit 1
+    fi
+
+    # Print the header
+    printf '%-6s%-24s%s\n' "MODE" "NAME" "WARNINGS"
+
+    total_entries=0
+    flagged_entries=0
+
+    # Process the file line by line
+    while read -r perms links owner group size month day when name; do
+        # Skip the "total" line
+        if [ "$perms" = "total" ]; then
+            continue
+        fi
+
+        # Extract file type (1st char) and symbolic permissions (next 9 chars)
+        type=$(echo "$perms" | cut -c1)
+        sym_perms=$(echo "$perms" | cut -c2-10)
+
+        # Skip symbolic links (type l)
+        if [ "$type" = "l" ]; then
+            continue
+        fi
+
+        # Increment the total entries counter
+        total_entries=$((total_entries + 1))
+
+        warnings=""
+
+        # --- Check for warnings ---
+        # SETUID: check if the 3rd char of sym_perms is 's' or 'S'
+        char3=$(echo "$sym_perms" | cut -c3)
+        if [ "$char3" = "s" ] || [ "$char3" = "S" ]; then
+            warnings="SETUID"
+        fi
+
+        # SETGID: check if the 6th char of sym_perms is 's' or 'S'
+        char6=$(echo "$sym_perms" | cut -c6)
+        if [ "$char6" = "s" ] || [ "$char6" = "S" ]; then
+            if [ -n "$warnings" ]; then
+                warnings="${warnings},";
+            fi
+            warnings="${warnings}SETGID"
+        fi
+
+        # WORLD-WRITABLE: check if the 8th char of sym_perms is 'w' or 'W'
+        char8=$(echo "$sym_perms" | cut -c8)
+        if [ "$char8" = "w" ]; then
+            if [ -n "$warnings" ]; then
+                warnings="${warnings},";
+            fi
+            warnings="${warnings}WORLD-WRITABLE"
+        fi
+
+        # If warnings found, print row and count flagged entries
+        if [ -n "$warnings" ]; then
+            octal=$(symbolic_to_octal "$sym_perms")
+            printf '%-6s%-24s%s\n' "$octal" "$name" "$warnings"
+            flagged_entries=$((flagged_entries + 1))
+        fi
+    done < "$listing_file"
+
+    # Print the summary
+    echo "Flagged: $flagged_entries of $total_entries entries"
+fi
+
+exit 0
